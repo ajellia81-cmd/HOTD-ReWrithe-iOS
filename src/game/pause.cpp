@@ -91,7 +91,7 @@ void Pause::frame(const Runtime& rt, const PauseInput& in)
         selection_ = last;
     // ours: the pointer on an item selects it (when it moved, so the arrow keys still work with the pointer at rest),
     // and a click on an item chooses that item
-    if (in.hover >= 0 && in.hover <= last && (in.pointerMoved || in.activate))
+    if (in.hover >= 0 && in.hover <= last && (in.pointerMoved || (in.activate && in.pointerActivate)))
         selection_ = in.hover;
     if (in.down) {
         if (++selection_ > last)

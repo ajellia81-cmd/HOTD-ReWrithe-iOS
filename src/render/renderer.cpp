@@ -4,6 +4,9 @@
 
 #include "assets/mods.h"
 #include "render/gamma.h"
+#if defined(HOTD_IOS)
+#include "util/ios_app.h"
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -1897,9 +1900,13 @@ void Renderer::draw(const std::vector<DrawItem>& items, const Camera& cam, int w
 #if defined(HOTD_IOS)
     // ios (the player 2026-11-17: the GPU 25-30 ms a frame at a place of chapter 1): HOTD_IOS_GPUPROF=1: every 240th
     // frame the GPU's time by pass (a glFinish at each boundary), its triangles and draws, in hotd.log
+    // (the player 2026-12-01: chapter 2, ~80 fps where glass and the like are on screen) and on its own, as Lost World
+    // measures its heavy scenes: while a frame's GPU time is over 11 ms, one frame in 120 (at most 60 lines a session)
     static const bool gpuProf = std::getenv("HOTD_IOS_GPUPROF") != nullptr;
-    static unsigned profN = 0;
-    const bool profNow = gpuProf && ++profN % 240 == 0;
+    static unsigned profN = 0, profHeavyLines = 0;
+    const bool heavyNow = !gpuProf && ios::lastGpuMs() > 11.0 && profHeavyLines < 60;
+    const bool profNow = (gpuProf || heavyNow) && ++profN % (gpuProf ? 240 : 120) == 0;
+    if (profNow && heavyNow) ++profHeavyLines;
     std::string profLine;
     Uint64 profT = 0;
     uint64_t profTris = triangles, profDraws = drawCalls;

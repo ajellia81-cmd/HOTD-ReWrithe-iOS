@@ -16448,6 +16448,7 @@ int main(int argc, char* argv[])
                     }
 #endif
                     pauseIn.activate = true;
+                    pauseIn.pointerActivate = true;
                     continue;
                 }
                 if (lightGuns.active() && e.button.which != SDL_TOUCH_MOUSEID && e.button.which != SDL_PEN_MOUSEID)
@@ -16857,7 +16858,7 @@ int main(int argc, char* argv[])
                     const float s = float(ph) / 480.0f, px = (ax - (float(pw) / 2.0f - 320.0f * s)) / s, py = ay / s;
                     const int over = hud.pauseItemAt(px, py);   // (fxux: the items as drawn)
                     if (over >= 0) pauseIn.hover = over, pauseIn.pointerMoved = true;
-                    if (va.pulls > 0 && over >= 0) pauseIn.activate = true;
+                    if (va.pulls > 0 && over >= 0) pauseIn.activate = pauseIn.pointerActivate = true;
                 }
             }
             pause.cutScenes = !gNet;   // (bossbug: the pause in cut-scenes too, local games)

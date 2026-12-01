@@ -33,6 +33,10 @@ struct PauseInput {
     // items, -1 none) and whether the pointer moved this frame; pointing at an item selects it, a click there chooses it
     int hover = -1;
     bool pointerMoved = false;
+    // the activate came from the pointer (a click / tap / the VR gun's pull): only then the item under it is chosen; a
+    // pad's or the keys' choose takes the selection (the player 2026-12-01: a pad's A chose Photo Mode, the item under
+    // the pad's sight in the screen's middle, whatever was selected)
+    bool pointerActivate = false;
 };
 
 class Pause {

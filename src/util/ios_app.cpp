@@ -131,6 +131,7 @@ std::string unpackData()
 
 SDL_Window* gWindow = nullptr;
 std::atomic<bool> gBackground{false}, gTerminating{false};
+double gLastGpuMs = 0;   // (lastGpuMs)
 unsigned gForegrounds = 0;   // (the returns to the foreground: the pads opened again after each, game/pads.cpp)
 bool gInGame = false;
 bool gSwallow = false;             // the touch mouse's press landed on a button: its motion / release are the button's
@@ -563,6 +564,8 @@ void setShowFps(bool on)
 unsigned foregroundCount() { return gForegrounds; }
 
 static bool gMetalPresented = false;
+double lastGpuMs() { return gLastGpuMs; }
+
 bool presentedByMetal() { return gMetalPresented; }
 
 bool beforePresent(SDL_Window* window)
@@ -596,6 +599,7 @@ bool beforePresent(SDL_Window* window)
         waitForDisplay();
         const Uint64 afterWait = SDL_GetTicksNS();
         const double gpuMs = metalGpuMs();   // (measured on the present's queue, beside the game's thread)
+        if (gpuMs >= 0) gLastGpuMs = gpuMs;
         gStats.work(workEnd, afterWait, -1), gStats.gpu(gpuMs);
         gShown.work(workEnd, afterWait, -1), gShown.gpu(gpuMs);
         return !gTerminating;

@@ -71,6 +71,7 @@ void delayPrecise(unsigned long long ns);
 unsigned metalTarget(SDL_Window* window, int w, int h);
 bool metalFrameDrawn();
 double metalGpuMs();
+double lastGpuMs();   // the last beforePresent's metalGpuMs (0: none yet; render: the heavy-scene GPU log)
 bool presentedByMetal();   // the last beforePresent's frame went out through Metal (main.cpp: no SDL swap)
 
 // the OpenGL ES framebuffer SDL's UIKit view draws into (iOS has no window framebuffer 0)
