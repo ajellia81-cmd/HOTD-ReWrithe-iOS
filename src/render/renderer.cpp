@@ -1319,14 +1319,20 @@ void Renderer::upload(const StageData& stage)
             if (auto cm = repl.models.find(key); cm != repl.models.end()) {
                 gl::BufferSubData(gl::ARRAY_BUFFER, gl::GLintptr(at * sizeof(Vertex)), gl::GLsizeiptr(cm->second.size() * sizeof(Vertex)),
                                   cm->second.data());
+#if defined(HOTD_IOS)
+                g.shadow.insert(g.shadow.end(), cm->second.begin(), cm->second.end());
+#endif
                 at += cm->second.size();
                 continue;
             }
             for (const Mesh& m : model.meshes) {
                 if (m.vertices.empty()) continue;
                 std::vector<Vertex> tmp;
-                gl::BufferSubData(gl::ARRAY_BUFFER, gl::GLintptr(at * sizeof(Vertex)), gl::GLsizeiptr(m.vertices.size() * sizeof(Vertex)),
-                                  replPatched(g, m, tmp));
+                const Vertex* vp = replPatched(g, m, tmp);
+                gl::BufferSubData(gl::ARRAY_BUFFER, gl::GLintptr(at * sizeof(Vertex)), gl::GLsizeiptr(m.vertices.size() * sizeof(Vertex)), vp);
+#if defined(HOTD_IOS)
+                g.shadow.insert(g.shadow.end(), vp, vp + m.vertices.size());
+#endif
                 at += m.vertices.size();
             }
         }
@@ -1353,18 +1359,37 @@ void Renderer::upload(const StageData& stage)
         gl::BindBuffer(gl::TEXTURE_BUFFER, 0);
         gl::BindBuffer(gl::ARRAY_BUFFER, g.vbo);
     }
-    const gl::GLsizei st = sizeof(Vertex);
-    auto off = [](size_t o) { return reinterpret_cast<const void*>(o); };
-    gl::VertexAttribPointer(0, 3, gl::FLOAT, gl::FALSE_, st, off(offsetof(Vertex, pos)));
-    gl::VertexAttribPointer(1, 2, gl::FLOAT, gl::FALSE_, st, off(offsetof(Vertex, uv)));
-    gl::VertexAttribPointer(2, 3, gl::FLOAT, gl::FALSE_, st, off(offsetof(Vertex, normal)));
-    gl::VertexAttribIPointer(3, 4, gl::UNSIGNED_SHORT, st, off(offsetof(Vertex, rect)));
-    gl::VertexAttribIPointer(4, 2, gl::UNSIGNED_SHORT, st, off(offsetof(Vertex, flags)));
-    gl::VertexAttribIPointer(5, 4, gl::UNSIGNED_BYTE, st, off(offsetof(Vertex, color)));
-    gl::VertexAttribIPointer(6, 1, gl::UNSIGNED_SHORT, st, off(offsetof(Vertex, palette)));
-    gl::VertexAttribIPointer(7, 1, gl::UNSIGNED_SHORT, st, off(offsetof(Vertex, lodCoef)));
-    for (gl::GLuint i = 0; i < 8; ++i) gl::EnableVertexAttribArray(i);
+    auto attribs = []() {
+        const gl::GLsizei st = sizeof(Vertex);
+        auto off = [](size_t o) { return reinterpret_cast<const void*>(o); };
+        gl::VertexAttribPointer(0, 3, gl::FLOAT, gl::FALSE_, st, off(offsetof(Vertex, pos)));
+        gl::VertexAttribPointer(1, 2, gl::FLOAT, gl::FALSE_, st, off(offsetof(Vertex, uv)));
+        gl::VertexAttribPointer(2, 3, gl::FLOAT, gl::FALSE_, st, off(offsetof(Vertex, normal)));
+        gl::VertexAttribIPointer(3, 4, gl::UNSIGNED_SHORT, st, off(offsetof(Vertex, rect)));
+        gl::VertexAttribIPointer(4, 2, gl::UNSIGNED_SHORT, st, off(offsetof(Vertex, flags)));
+        gl::VertexAttribIPointer(5, 4, gl::UNSIGNED_BYTE, st, off(offsetof(Vertex, color)));
+        gl::VertexAttribIPointer(6, 1, gl::UNSIGNED_SHORT, st, off(offsetof(Vertex, palette)));
+        gl::VertexAttribIPointer(7, 1, gl::UNSIGNED_SHORT, st, off(offsetof(Vertex, lodCoef)));
+        for (gl::GLuint i = 0; i < 8; ++i) gl::EnableVertexAttribArray(i);
+    };
+    attribs();
     gl::BindVertexArray(0);
+#if defined(HOTD_IOS)
+    g.vaos[0] = g.vao, g.vbos[0] = g.vbo;
+    if (g.shadow.size() == total && total > 0) {   // (the ring: two more copies)
+        for (int k = 1; k < 3; ++k) {
+            gl::GenVertexArrays(1, &g.vaos[k]);
+            gl::BindVertexArray(g.vaos[k]);
+            gl::GenBuffers(1, &g.vbos[k]);
+            gl::BindBuffer(gl::ARRAY_BUFFER, g.vbos[k]);
+            gl::BufferData(gl::ARRAY_BUFFER, gl::GLsizeiptr(total * sizeof(Vertex)), g.shadow.data(), gl::DYNAMIC_DRAW);
+            attribs();
+            gl::BindVertexArray(0);
+        }
+    } else {
+        std::vector<Vertex>().swap(g.shadow);   // (no ring: as before)
+    }
+#endif
 
     gl::PixelStorei(gl::UNPACK_ALIGNMENT, 1);
     for (const TextureSet& ts : stage.textureSets) {
@@ -1579,6 +1604,31 @@ void Renderer::updateModel(const StageData& stage, const Model& model)
         if (k >= r->second.size()) break;
         const Range& range = r->second[k++];
         if (int(m.vertices.size()) != range.count) continue;
+#if defined(HOTD_IOS)
+        if (GpuStage& gs = g->second; gs.vaos[1]) {   // the ring (GpuStage::vaos)
+            const unsigned long long fr = gl::iosFrameNo();
+            if (gs.vframe != fr) {   // this frame's first: the next buffer, the ranges it lacks
+                const int nk = (gs.vcur + 1) % 3;
+                gl::BindBuffer(gl::ARRAY_BUFFER, gs.vbos[nk]);
+                for (const auto& [f, n] : gs.pend[nk])
+                    gl::BufferSubData(gl::ARRAY_BUFFER, gl::GLintptr(size_t(f) * sizeof(Vertex)), gl::GLsizeiptr(size_t(n) * sizeof(Vertex)),
+                                      gs.shadow.data() + f);
+                gs.pend[nk].clear();
+                gs.vcur = nk, gs.vframe = fr;
+            }
+            const Vertex* vp = replPatched(gs, m, tmp);
+            std::copy(vp, vp + m.vertices.size(), gs.shadow.begin() + range.first);
+            gl::BindBuffer(gl::ARRAY_BUFFER, gs.vbos[gs.vcur]);
+            gl::BufferSubData(gl::ARRAY_BUFFER, gl::GLintptr(size_t(range.first) * sizeof(Vertex)),
+                              gl::GLsizeiptr(m.vertices.size() * sizeof(Vertex)), vp);
+            for (int k = 0; k < 3; ++k)
+                if (k != gs.vcur) {
+                    auto& pk = gs.pend[k];
+                    if (std::find(pk.begin(), pk.end(), std::make_pair(range.first, range.count)) == pk.end())
+                        pk.emplace_back(range.first, range.count);
+                }
+        } else
+#endif
         gl::BufferSubData(gl::ARRAY_BUFFER, gl::GLintptr(size_t(range.first) * sizeof(Vertex)),
                           gl::GLsizeiptr(m.vertices.size() * sizeof(Vertex)), replPatched(g->second, m, tmp));
         if (g->second.sortBuf) {   // the moved corners' sort keys (generated skins)
@@ -1599,6 +1649,10 @@ void Renderer::release(const StageData& stage)
     GpuStage& g = it->second;
     gl::DeleteBuffers(1, &g.vbo);
     gl::DeleteVertexArrays(1, &g.vao);
+#if defined(HOTD_IOS)
+    for (int k = 1; k < 3; ++k)
+        if (g.vaos[k]) gl::DeleteBuffers(1, &g.vbos[k]), gl::DeleteVertexArrays(1, &g.vaos[k]);
+#endif
     for (GpuSet& s : g.sets) {
         gl::DeleteTextures(1, &s.layers);
         if (s.layersBrown) gl::DeleteTextures(1, &s.layersBrown);
@@ -1904,8 +1958,9 @@ void Renderer::draw(const std::vector<DrawItem>& items, const Camera& cam, int w
     // measures its heavy scenes: while a frame's GPU time is over 11 ms, one frame in 120 (at most 60 lines a session)
     static const bool gpuProf = std::getenv("HOTD_IOS_GPUPROF") != nullptr;
     static unsigned profN = 0, profHeavyLines = 0;
-    const bool heavyNow = !gpuProf && ios::lastGpuMs() > 11.0 && profHeavyLines < 60;
-    const bool profNow = (gpuProf || heavyNow) && ++profN % (gpuProf ? 240 : 120) == 0;
+    // (12-15 ms is usual at 120 fps: the GPU's time from the commit, frames overlapping; the drops showed 20 and more)
+    const bool heavyNow = !gpuProf && ios::lastGpuMs() > 18.0 && profHeavyLines < 60;
+    const bool profNow = (gpuProf || heavyNow) && ++profN % (gpuProf ? 240 : 360) == 0;
     if (profNow && heavyNow) ++profHeavyLines;
     std::string profLine;
     Uint64 profT = 0;
@@ -2047,7 +2102,11 @@ void Renderer::draw(const std::vector<DrawItem>& items, const Camera& cam, int w
         if (!resolved_[ii].g) continue;
         const GpuStage& g = *resolved_[ii].g;
         if (&g != bound) {
+#if defined(HOTD_IOS)
+            gl::BindVertexArray(g.vaos[1] ? g.vaos[g.vcur] : g.vao);
+#else
             gl::BindVertexArray(g.vao);
+#endif
             ++stateCalls;
             if (sort || band > 0.0f || !g.modelDepth.empty()) bindTex(8, gl::TEXTURE_BUFFER, g.sortTex);
             bound = &g;

@@ -178,6 +178,17 @@ private:
         std::set<uint32_t> replModels;              // texture packs: model keys drawn from a pack's OBJ (updateModel leaves them)
         std::map<uint32_t, int> modelDepth;         // depthopt: a mod's items' own depth mode (StageReplacements::modelDepth)
         gl::GLuint sortBuf = 0, sortTex = 0;        // Draw Depth "Arcade Sort": 4 RGBA32F texels per triangle (sortKeysOf)
+#if defined(HOTD_IOS)
+        // ios (the player 2026-12-02: chapter 2's crowds, "skin / esbuf" 6-12 ms a frame): the skins' BufferSubData
+        // into the vertex buffer the frames in flight still read made Apple's OpenGL ES wait. Three buffers (a VAO
+        // each, vaos[0] / vbos[0] = vao / vbo); a frame's first update takes the next one and brings it up to date
+        // (the ranges written since into the others: pend), from the vertices kept here (shadow)
+        gl::GLuint vaos[3] = {}, vbos[3] = {};
+        int vcur = 0;
+        unsigned long long vframe = ~0ull;
+        std::vector<Vertex> shadow;
+        std::vector<std::pair<int, int>> pend[3];   // (first vertex, count)
+#endif
     };
     // the triangles' sort keys: the key polygon's 4 corners (model space), texel 0's w = its mode (0 = none: the
     // per-pixel depth)

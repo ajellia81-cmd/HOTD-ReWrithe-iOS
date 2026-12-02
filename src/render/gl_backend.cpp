@@ -580,6 +580,9 @@ struct TexBuf {
     GLuint cur = 0;
     size_t rows[3] = {};        // the rows each of the ring's textures was made with
     uint64_t frame = ~0ull;     // the frame of the last turn
+    // (the player 2026-12-02: chapter 2, "skin / esbuf" 6-12 ms a frame: the whole data into the next texture at every
+    // turn) the rows each texture of the ring lacks (written since into the others): a turn sends only those
+    std::vector<uint8_t> stale[3];
 #endif
 };
 std::map<GLuint, TexBuf> gTexBufs;        // buffer -> its data and texture
@@ -607,7 +610,11 @@ void uploadRows(TexBuf& b, size_t firstRow, size_t rows, bool whole)
         const size_t allRows = b.data.size() / (kTbWidth * 4);
         GLint prev = 0;
         esGetIntegerv(kTextureBinding2D, &prev);
-        if (b.frame != gEsFrame) {   // this frame's first update: the next texture, the whole data
+        for (int sl = 0; sl < 3; ++sl)   // (the rows written now: stale everywhere; the current texture's sent below)
+            if (b.stale[sl].size() != allRows) b.stale[sl].assign(allRows, 1);
+        for (int sl = 0; sl < 3; ++sl)
+            std::fill(b.stale[sl].begin() + std::ptrdiff_t(firstRow), b.stale[sl].begin() + std::ptrdiff_t(firstRow + rows), uint8_t(1));
+        if (b.frame != gEsFrame) {   // this frame's first update: the next texture, the rows it lacks
             if (!b.ring[0]) {
                 b.ring[0] = b.tex;
                 GenTextures(2, b.ring + 1);
@@ -617,13 +624,22 @@ void uploadRows(TexBuf& b, size_t firstRow, size_t rows, bool whole)
             const int nk = k < 3 ? (k + 1) % 3 : 1;
             const GLuint next = b.ring[nk];
             realBindTexture(TEXTURE_2D, next);
+            std::vector<uint8_t>& st = b.stale[nk];
             if (b.rows[nk] != allRows) {   // (made here, or the size changed)
                 realTexImage2D(TEXTURE_2D, 0, GLint(RGBA32F), kTbWidth, GLsizei(allRows), 0, RGBA, FLOAT, b.data.data());
                 realTexParameteri(TEXTURE_2D, TEXTURE_MIN_FILTER, GLint(NEAREST));
                 realTexParameteri(TEXTURE_2D, TEXTURE_MAG_FILTER, GLint(NEAREST));
             } else {
-                realTexSubImage2D(TEXTURE_2D, 0, 0, 0, kTbWidth, GLsizei(allRows), RGBA, FLOAT, b.data.data());
+                for (size_t r = 0; r < allRows;) {   // the stale runs
+                    if (!st[r]) { ++r; continue; }
+                    size_t e = r;
+                    while (e < allRows && st[e]) ++e;
+                    realTexSubImage2D(TEXTURE_2D, 0, 0, GLint(r), kTbWidth, GLsizei(e - r), RGBA, FLOAT,
+                                      b.data.data() + r * kTbWidth * 4);
+                    r = e;
+                }
             }
+            std::fill(st.begin(), st.end(), uint8_t(0));
             b.rows[nk] = allRows;
             b.cur = next, b.frame = gEsFrame;
             gTexBufCur[b.tex] = next;
@@ -646,6 +662,11 @@ void uploadRows(TexBuf& b, size_t firstRow, size_t rows, bool whole)
         realBindTexture(TEXTURE_2D, b.cur ? b.cur : b.tex);
         realTexSubImage2D(TEXTURE_2D, 0, 0, GLint(firstRow), kTbWidth, GLsizei(rows), RGBA, FLOAT,
                           b.data.data() + firstRow * kTbWidth * 4);
+        {
+            int k = 0;
+            while (k < 3 && b.ring[k] != (b.cur ? b.cur : b.tex)) ++k;
+            if (k < 3) std::fill(b.stale[k].begin() + std::ptrdiff_t(firstRow), b.stale[k].begin() + std::ptrdiff_t(firstRow + rows), uint8_t(0));
+        }
         realBindTexture(TEXTURE_2D, GLuint(prev));
         return;
     }
@@ -653,6 +674,7 @@ void uploadRows(TexBuf& b, size_t firstRow, size_t rows, bool whole)
         b.cur = 0, b.frame = ~0ull;
         gTexBufCur.erase(b.tex);
         b.rows[0] = b.data.size() / (kTbWidth * 4);
+        for (int sl = 0; sl < 3; ++sl) b.stale[sl].assign(b.rows[0], sl == 0 ? 0 : 1);   // (the others: all of it)
     }
 #endif
     GLint prev = 0;
@@ -813,6 +835,7 @@ void texTag(const char* name)
 
 #if defined(HOTD_IOS)
 unsigned iosViewFbo() { return gIosViewFbo; }
+unsigned long long iosFrameNo() { return gEsFrame; }
 
 // ios: the frame's target (gIosSceneFbo above) made or resized to the drawable's size, then the finished frame blitted
 // into the view's framebuffer; "0" stays the scene's afterwards
