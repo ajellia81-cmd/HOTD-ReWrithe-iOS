@@ -1,8 +1,8 @@
 # iOS build (docs/ios.md): the iPhone / iPad app as an unsigned .ipa for LiveContainer or another sideloading tool.
 # Runs on a push to "main" / "ios", on a version tag, or by hand (Actions -> ios -> Run workflow).
-# The .ipa itself (no zip around it) goes to the release "latest", always under the same name, so one link is always
-# the newest build:
-#   https://github.com/<owner>/<repo>/releases/download/latest/HOTD-ReWrithe-iOS.ipa
+# The .ipa goes only to a DRAFT release of the private repository DELIVERY_REPO (visible to its writers only), never to
+# this public repository's releases or artifacts. It needs the secret THOTD_IPA_WRITE_TOKEN: a fine-grained token for
+# that one repository, Contents "Read and write". Without it the run stops before compiling.
 # NO GAME DATA is used or packaged.
 name: ios
 
@@ -17,7 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write   # (the release "latest")
+  contents: read
+
+env:
+  DELIVERY_REPO: ajellia81-cmd/THOTD-iOS-private-delivery
 
 jobs:
   ios:
@@ -27,22 +30,29 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Check the private delivery before compiling
+        env:
+          GH_TOKEN: ${{ secrets.THOTD_IPA_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "::error::secret THOTD_IPA_WRITE_TOKEN is not set"; exit 1; }
+          test "$(gh api "repos/$DELIVERY_REPO" --jq .visibility)" = private || { echo "::error::the delivery repository is not reachable or not private"; exit 1; }
       - name: Xcode
         run: xcodebuild -version && cmake --version
       - name: Build and package
         run: bash ios/build.sh
-      - name: Publish the .ipa (release "latest")
+      - name: Deliver the .ipa (a private draft release) and verify it
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.THOTD_IPA_WRITE_TOKEN }}
         run: |
           set -euo pipefail
+          test "$(gh api "repos/$DELIVERY_REPO" --jq .visibility)" = private
           ipa="$(ls build-ios/ipa/*.ipa | head -1)"
-          cp "$ipa" build-ios/ipa/HOTD-ReWrithe-iOS.ipa
-          notes="Newest iOS build: commit ${GITHUB_SHA::7} ($(basename "$ipa")). Install with LiveContainer (+ -> this .ipa). Your own game files go into the app's Documents folder (docs/ios.md)."
-          if ! gh release view latest > /dev/null 2>&1; then
-            gh release create latest --title "iOS (newest build)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
-          else
-            gh release edit latest --notes "$notes"
-          fi
-          gh release upload latest build-ios/ipa/HOTD-ReWrithe-iOS.ipa --clobber
-          echo "### [HOTD-ReWrithe-iOS.ipa](https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/HOTD-ReWrithe-iOS.ipa)" >> "$GITHUB_STEP_SUMMARY"
+          out="$RUNNER_TEMP/HOTD-ReWrithe-iOS.ipa"
+          cp "$ipa" "$out"
+          tag="thotd-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" "$out" --repo "$DELIVERY_REPO" --draft \
+            --title "THOTD iOS ${GITHUB_SHA::7}" --notes "commit ${GITHUB_SHA} ($(basename "$ipa")), unsigned, no game data"
+          gh release download "$tag" --repo "$DELIVERY_REPO" --pattern HOTD-ReWrithe-iOS.ipa --output "$RUNNER_TEMP/verify.ipa"
+          cmp "$out" "$RUNNER_TEMP/verify.ipa"
+          echo "Delivered to the private draft releases of $DELIVERY_REPO (tag $tag)." >> "$GITHUB_STEP_SUMMARY"

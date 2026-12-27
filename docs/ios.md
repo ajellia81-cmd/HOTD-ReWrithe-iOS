@@ -10,9 +10,9 @@ game's own `data/` copied out of the package on the first start of each build.
 
 ## Install with LiveContainer
 
-1. Get the `.ipa`: the repository's release **latest** always has the newest build as `HOTD-ReWrithe-iOS.ipa`
-   (`https://github.com/<owner>/<repo>/releases/download/latest/HOTD-ReWrithe-iOS.ipa`). Or build it on a Mac:
-   `ios/build.sh` (below).
+1. Get the `.ipa`: new builds are draft releases of the private repository `THOTD-iOS-private-delivery` (sign in to
+   GitHub in Safari, then Releases -> the newest draft -> `HOTD-ReWrithe-iOS.ipa`). The old public release **latest**
+   is no longer updated. Or build it on a Mac: `ios/build.sh` (below).
 2. LiveContainer -> **+** -> choose the `.ipa`. It is unsigned on purpose: LiveContainer signs it itself.
 3. Start it once: it shows **"needs your own game files"** with the folder to use, and makes that folder.
 4. **Files** app -> On My iPhone -> **LiveContainer** -> `Data` -> `Application` -> the app's folder -> `Documents`
@@ -144,7 +144,8 @@ Signed by Xcode instead (a free Apple ID works for 7 days): configure with `-DHO
 `build-ios/hotd_m2.xcodeproj`, choose your team on the `hotd` target, run it on the phone.
 
 CI: `.github/workflows/ios.yml` runs `ios/build.sh` on `macos-26-intel` on a push to `ios` / `main`, a version tag or
-by hand, and puts the `.ipa` (no zip) on the release `latest` under a fixed name.
+by hand, and puts the `.ipa` (no zip) on a new draft release of the private delivery repository (secret
+`THOTD_IPA_WRITE_TOKEN`: Contents read and write on that repository only); nothing is published here.
 
 ## Code
 
