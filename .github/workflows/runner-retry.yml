@@ -1,0 +1,39 @@
+# Retries an iOS build only when no runner was ever assigned to it (the shared, fail-closed policy:
+# https://github.com/ajellia81-cmd/runner-retry-policy). No checkout, secrets or game files. One controller per run.
+# workflow_dispatch attaches it to an existing run that nothing supervises yet.
+name: runner retry
+
+on:
+  workflow_run:
+    workflows: ["ios"]
+    types: [completed]
+    branches: ["main", "ios"]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run ID of the failed ios build"
+        required: true
+        type: string
+      source_sha:
+        description: "Its full commit SHA"
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'failure' &&
+       github.event.workflow_run.run_attempt == 1 &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    uses: ajellia81-cmd/runner-retry-policy/.github/workflows/retry.yml@6fdf1452ec1f40661111a933de710eb030dd0d2e
+    with:
+      run_id: ${{ format('{0}', inputs.run_id || github.event.workflow_run.id) }}
+      source_sha: ${{ inputs.source_sha || github.event.workflow_run.head_sha }}
+      job_name: "iOS (arm64, unsigned)"
+      intel_compatible: true

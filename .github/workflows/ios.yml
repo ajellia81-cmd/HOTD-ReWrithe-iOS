@@ -22,7 +22,8 @@ permissions:
 jobs:
   ios:
     name: iOS (arm64, unsigned)
-    runs-on: macos-latest
+    # the free standard Intel host first (the app is still built for arm64: ios/build.sh)
+    runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
