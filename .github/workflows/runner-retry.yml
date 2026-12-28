@@ -36,4 +36,4 @@ jobs:
       run_id: ${{ format('{0}', inputs.run_id || github.event.workflow_run.id) }}
       source_sha: ${{ inputs.source_sha || github.event.workflow_run.head_sha }}
       job_name: "iOS (arm64, unsigned)"
-      intel_compatible: true
+      intel_compatible: false

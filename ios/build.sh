@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ios (2026-11-12, docs/ios.md): builds the iPhone / iPad app with Xcode and packages it as an unsigned .ipa for
 # LiveContainer (or another sideloading tool that signs it on the phone). Runs on a Mac with Xcode, CMake 3.21+ and
-# Python 3 (the GitHub workflow .github/workflows/ios.yml runs it on macos-26-intel).
+# Python 3 (the GitHub workflow .github/workflows/ios.yml runs it on macos-26).
 #
 #   ios/build.sh                  fetch the third-party sources (once), build, package
 #   ios/build.sh --no-fetch       use what is in build-ios-deps already

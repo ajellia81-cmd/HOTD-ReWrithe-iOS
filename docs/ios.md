@@ -143,7 +143,7 @@ data) and zips `Payload/HOTDReWrithe.app` into the `.ipa`.
 Signed by Xcode instead (a free Apple ID works for 7 days): configure with `-DHOTD_IOS_SIGN=ON`, open
 `build-ios/hotd_m2.xcodeproj`, choose your team on the `hotd` target, run it on the phone.
 
-CI: `.github/workflows/ios.yml` runs `ios/build.sh` on `macos-26-intel` on a push to `ios` / `main`, a version tag or
+CI: `.github/workflows/ios.yml` runs `ios/build.sh` on `macos-26` on a push to `ios` / `main`, a version tag or
 by hand, and puts the `.ipa` (no zip) on a new draft release of the private delivery repository (secret
 `THOTD_IPA_WRITE_TOKEN`: Contents read and write on that repository only); nothing is published here.
 
