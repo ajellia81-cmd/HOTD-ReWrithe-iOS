@@ -47,7 +47,7 @@ uniform int uGrey;             // RenderOptions::grey (the polygon palette greye
 uniform mat4 uViewProj;
 uniform vec3 uOffset;
 uniform mat3 uRot;
-uniform vec2 uUVScroll;        // texels added to the texture points (scrolling water)
+uniform vec3 uUVScroll;        // xy: texels added to the texture points (scrolling water); z 1: this model scrolls
 uniform float uDepthBias;      // DrawItem::depthBias
 uniform vec3 uCamPos;
 uniform float uFloorY;         // DrawItem::floorY / floorPull (polish2)
@@ -248,7 +248,10 @@ R"(
         uint h = uint(gl_VertexID / 3) * 2654435761u + uint(uTieItem) * 40503u;
         gl_Position.z += uTie * (((h >> 15) & 1u) == 0u ? 1.0 : -1.0) * 2e-6 * gl_Position.w;
     }
-    vUV = aUV + uUVScroll; vRect = aRect; vFL = aFlagsLayer; vColor = aColor; vNrm = uRot * aNrm; vLodCoef = aLodCoef;
+    vUV = aUV + uUVScroll.xy; vRect = aRect; vFL = aFlagsLayer; vColor = aColor; vNrm = uRot * aNrm; vLodCoef = aLodCoef;
+    // (#59, upstream v1.5.0: a scrolled polygon leaves its texture's rectangle, so it repeats like the board's: INSIDERECT
+    // (128, set from the still texture points) would clamp it to the edge texels, the canal's water drawn out in streaks)
+    if (uUVScroll.z != 0.0) vFL.x &= ~128u;
 )"  // (MSVC: the raw string's size limit)
 R"(
     if (uShading == 1) {
@@ -2161,8 +2164,9 @@ void Renderer::draw(const std::vector<DrawItem>& items, const Camera& cam, int w
         }
         {
             auto sc = it.stage->source == Source::Arcade && !uvScroll_.empty() ? uvScroll_.find(it.model->key) : uvScroll_.end();
-            const float uv[2] = {sc != uvScroll_.end() ? sc->second[0] : 0.0f, sc != uvScroll_.end() ? sc->second[1] : 0.0f};
-            if (changed(kUV, uv, 2)) gl::Uniform2f(uUVScroll_, uv[0], uv[1]);
+            const float uv[3] = {sc != uvScroll_.end() ? sc->second[0] : 0.0f, sc != uvScroll_.end() ? sc->second[1] : 0.0f,
+                                 sc != uvScroll_.end() ? 1.0f : 0.0f};
+            if (changed(kUV, uv, 3)) gl::Uniform3f(uUVScroll_, uv[0], uv[1], uv[2]);
         }
         for (const Range& rg : itemRanges) {
             if (rg.variant >= 0 && rg.variant != it.variant) continue;

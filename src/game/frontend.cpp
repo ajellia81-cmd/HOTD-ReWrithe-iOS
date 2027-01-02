@@ -552,26 +552,24 @@ void Frontend::drawHelp()
     tw -= 4 * int(std::count(help.begin(), help.end(), ' '));   // (uxpolish: the small font's spaces are 4, not 8)
     std::vector<std::string> lines{help};
     if (const render::TtfText* tf = lang::fontFor(help)) {
-        lines = tf->wrap(help, classicEm(f, th, tf), float(cw_ - 16));
-        if (langCheck && lines.size() > 2)
-            langOverflow(help, 0, cw_ * 2, cw_, nullptr);
+        const float em = classicEm(f, th, tf);
+        if (tf->width(help, em) > float(cw_ - 16))
+            lines = lang::wrapBalanced(help, float(cw_ - 16), [&](const std::string& s) { return tf->width(s, em); });
+        if (langCheck && lines.size() > 3)
+            langOverflow(help, 0, cw_ * 3, cw_, nullptr);
     } else if (tw > cw_ - 16) {
-        // the space nearest the middle (uxpolish: not one before a number or "/", which read as cut off)
-        size_t cut = std::string::npos;
-        auto cost = [&](size_t i) {
-            const char nx = i + 1 < help.size() ? help[i + 1] : ' ';
-            const bool bad = (nx >= '0' && nx <= '9') || nx == '/' || (i > 0 && help[i - 1] == '/');
-            return std::abs(int(i) - int(help.size() / 2)) + (bad ? 1000 : 0);
-        };
-        for (size_t i = 0; i < help.size(); ++i)
-            if (help[i] == ' ' && (cut == std::string::npos || cost(i) < cost(cut)))
-                cut = i;
-        if (cut != std::string::npos)
-            lines = {help.substr(0, cut), help.substr(cut + 1)};
+        // wrapped inside the width into even lines, each centred (upstream v1.5.0)
+        lines = lang::wrapBalanced(help, float(cw_ - 16), [&](const std::string& s) {
+            int w, h;
+            measureRaw(s, f, w, h);
+            return float(w - 4 * int(std::count(s.begin(), s.end(), ' ')));
+        });
     }
     // (uxpolish: one line higher than before when the controls line hintFor() sits under it)
     const bool hint = !hintFor().empty();
     int y = lines.size() > 1 ? (hint ? 0x1B8 : 0x1C4) : (hint ? 0x1C2 : 0x1CA);
+    if (lines.size() > 2)   // (a third line: the block one line higher each)
+        y -= 14 * int(lines.size() - 2);
     // polish (the sweep: the classic Gallery's key lines at 430 / 441 were drawn over by a two-line help, German and
     // Russian worst): on that page under them, the lines 2 closer
     const bool galleryKeys = screen_ == 17 && style != kStyleRemake;

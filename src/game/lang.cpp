@@ -615,6 +615,23 @@ std::vector<std::string> wrapBy(const std::string& s, float maxW, const std::fun
     return lines;
 }
 
+std::vector<std::string> wrapBalanced(const std::string& s, float maxW, const std::function<float(const std::string&)>& width)
+{
+    // the same number of lines as wrapBy, the narrowest width that still gives it: even lines, no short last one
+    std::vector<std::string> best = wrapBy(s, maxW, width);
+    const size_t n = best.size();
+    if (n < 2)
+        return best;
+    float lo = maxW / float(n) * 0.5f, hi = maxW;
+    for (int i = 0; i < 12 && hi - lo > 1.0f; ++i) {
+        const float mid = (lo + hi) * 0.5f;
+        std::vector<std::string> t = wrapBy(s, mid, width);
+        if (t.size() == n) { best = std::move(t); hi = mid; }
+        else lo = mid;
+    }
+    return best;
+}
+
 bool plain(const std::string& s)
 {
     for (const char c : s)

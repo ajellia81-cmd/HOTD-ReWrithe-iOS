@@ -65,6 +65,7 @@
 // every call into something not really implemented (generated boundary stubs, unported routines, runtime stand-ins,
 // the teaser guards) as a Markdown table sorted by calls per 1,000 frames, with the first frame.
 
+#include "game/prefetch_gate.h"
 #include "game/audio.h"
 #include "game/bot.h"
 #include "game/chapters.h"
@@ -15312,8 +15313,13 @@ int main(int argc, char* argv[])
                 std::string e2;
                 if (!regions.empty() || (!regionsTried && (regionsTried = true) && arcadeRegions(e2))) {
                     fe.setArcadeRegions(regions);   // (remake2: a first start's checked ROMs: the arcade's blood from now)
-                    gViewPrefetch.start(regions, dumps, texsets, 0, menu.cfg.models == 1 ? menu.cfg.pc : std::string(),
-                                        bloodOf(menu.cfg));
+                    // (upstream v1.5.0: a changed setting restarts it only after the settings pages, once it stayed 2 s)
+                    static game::PrefetchGate gate;
+                    const std::string pcDir = menu.cfg.models == 1 ? menu.cfg.pc : std::string();
+                    const int blood = bloodOf(menu.cfg);
+                    const bool editing = fe.screen() == 2 || fe.screen() == 100;   // (Options and the settings pages)
+                    if (gate.ready(ViewPrefetch::keyOf(0, pcDir, blood), SDL_GetTicks(), editing))
+                        gViewPrefetch.start(regions, dumps, texsets, 0, pcDir, blood);
                 }
             }
             if (menuShot)

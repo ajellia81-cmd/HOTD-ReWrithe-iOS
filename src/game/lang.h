@@ -65,6 +65,8 @@ int columns(const std::string& s);  // the text's width on a character grid (Han
 std::vector<std::string> wrapColumns(const std::string& s, int width);
 // lines of s that fit maxW by width() (the caller's measure: a word, or a CJK character, at a time)
 std::vector<std::string> wrapBy(const std::string& s, float maxW, const std::function<float(const std::string&)>& width);
+// wrapBy with the lines evened out (the same line count, the narrowest width that gives it): centred descriptions
+std::vector<std::string> wrapBalanced(const std::string& s, float maxW, const std::function<float(const std::string&)>& width);
 float fontScale();                  // lang.font_scale (1)
 bool upperCase();                   // lang.upper (1: the Remake style capitalises Latin letters as for English)
 bool rtl();                         // (rtl) the language reads right to left: its menus right-aligned, mirrored rows

@@ -8,6 +8,7 @@
 set(HOTD_UNIT_SOURCES
     unit/main.cpp
     unit/test_util.cpp
+    unit/test_perf_compose.cpp
     unit/test_launcher.cpp
     unit/test_lang.cpp
     unit/test_mods.cpp
